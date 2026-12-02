@@ -1,9 +1,19 @@
 import SwiftUI
+import UIKit
 
 // ====== НАСТРОЙКИ ======
 let telegramChannel = "mtech2027"
 let tiktokUser = "mtechap"
+let tiktokIcon = ("IMG_7168", "png")
+let telegramIcon = ("IMG_7169", "jpeg")
 // =======================
+
+func loadIcon(_ icon: (String, String)) -> UIImage? {
+    if let path = Bundle.main.path(forResource: icon.0, ofType: icon.1) {
+        return UIImage(contentsOfFile: path)
+    }
+    return UIImage(named: icon.0)
+}
 
 @main
 struct MtechStatsApp: App {
@@ -31,6 +41,7 @@ final class Model: ObservableObject {
         guard let u = URL(string: url) else { return nil }
         var r = URLRequest(url: u)
         r.setValue("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15", forHTTPHeaderField: "User-Agent")
+        r.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
         guard let (d, _) = try? await URLSession.shared.data(for: r) else { return nil }
         return String(data: d, encoding: .utf8)
     }
@@ -43,8 +54,13 @@ final class Model: ObservableObject {
     }
 
     nonisolated static func fetchTelegram() async -> Int? {
-        guard let h = await html("https://t.me/\(telegramChannel)") else { return nil }
-        return match(h, #"tgme_page_extra">([\d\s\u{00A0}]+)subscribers"#)
+        guard let h = await html("https://t.me/\(telegramChannel)"),
+              let re = try? NSRegularExpression(pattern: #"tgme_page_extra">\s*([^<]*)<"#),
+              let m = re.firstMatch(in: h, range: NSRange(h.startIndex..., in: h)),
+              let r = Range(m.range(at: 1), in: h) else { return nil }
+        let text = String(h[r]).replacingOccurrences(of: "&nbsp;", with: " ")
+        let digits = text.prefix { $0.isNumber || $0.isWhitespace }.filter { $0.isNumber }
+        return Int(digits)
     }
 
     nonisolated static func fetchTikTok() async -> Int? {
@@ -61,13 +77,15 @@ struct ContentView: View {
             Color.black.ignoresSafeArea()
             ScrollView {
                 VStack(spacing: 16) {
-                    Text("👻 Mtech")
+                    Text("Mtech")
                         .font(.system(size: 34, weight: .bold, design: .rounded))
                         .padding(.top, 24)
-                    StatCard(title: "TikTok", subtitle: "@\(tiktokUser)", icon: "music.note",
-                             color: .pink, value: model.tiktok, loading: model.loading)
-                    StatCard(title: "Telegram", subtitle: "@\(telegramChannel)", icon: "paperplane.fill",
-                             color: .blue, value: model.telegram, loading: model.loading)
+                    StatCard(title: "TikTok", subtitle: "@\(tiktokUser)",
+                             icon: loadIcon(tiktokIcon),
+                             value: model.tiktok, loading: model.loading)
+                    StatCard(title: "Telegram", subtitle: "@\(telegramChannel)",
+                             icon: loadIcon(telegramIcon),
+                             value: model.telegram, loading: model.loading)
                 }
                 .padding(20)
             }
@@ -78,16 +96,24 @@ struct ContentView: View {
 }
 
 struct StatCard: View {
-    let title: String, subtitle: String, icon: String
-    let color: Color, value: Int?, loading: Bool
+    let title: String, subtitle: String
+    let icon: UIImage?
+    let value: Int?, loading: Bool
 
     var body: some View {
         HStack(spacing: 16) {
-            Image(systemName: icon)
-                .font(.title)
-                .foregroundColor(.white)
-                .frame(width: 56, height: 56)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 16))
+            Group {
+                if let img = icon {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .scaleEffect(1.1)
+                } else {
+                    Color.gray.opacity(0.3)
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(subtitle).font(.subheadline).foregroundColor(.secondary)
